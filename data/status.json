@@ -2,16 +2,16 @@
   "schemaVersion": 2,
   "area": "横浜市",
   "unit": "定点当たり報告数",
-  "updatedAt": "2026-12-02T11:31:22+09:00",
+  "updatedAt": "2026-12-03T16:22:27+09:00",
   "influenza": {
     "label": "インフルエンザ",
-    "week": 47,
-    "value": 8.78,
-    "previousWeek": 46,
-    "previousValue": 9.27,
-    "change": -0.49,
-    "sourceUrl": "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv/20261126_influenza_2026.csv",
-    "publishedDate": "2026-11-26"
+    "week": 48,
+    "value": 10.33,
+    "previousWeek": 47,
+    "previousValue": 8.78,
+    "change": 1.55,
+    "sourceUrl": "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv/20261203-influenza_2026.csv",
+    "publishedDate": "2026-12-03"
   },
   "covid19": {
     "label": "新型コロナ",
@@ -23,9 +23,9 @@
     "sourceUrl": "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv/20261126_covid19_2026.csv",
     "publishedDate": "2026-11-26"
   },
-  "week": 47,
-  "value": 8.78,
-  "previousValue": 9.27,
-  "change": -0.49,
-  "sourceUrl": "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv/20261126_influenza_2026.csv"
+  "week": 48,
+  "value": 10.33,
+  "previousValue": 8.78,
+  "change": 1.55,
+  "sourceUrl": "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv/20261203-influenza_2026.csv"
 }
