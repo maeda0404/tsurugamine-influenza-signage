@@ -36,6 +36,7 @@ DISEASES = {
             "COVID-19",
             "covid-19",
             "covid_19",
+            "Cov",
         ],
         "display": "新型コロナ",
     },
@@ -148,6 +149,7 @@ def candidate_urls(
 
     COVID-19については
     covid19 / COVID-19 / covid-19 / covid_19
+    / Cov
     の表記違いにも対応する。
     """
 
@@ -181,6 +183,9 @@ def candidate_urls(
         #
         # covid19 の場合:
         # 20261119-covid19_2026.csv
+        #
+        # Cov の場合:
+        # 20261203-Cov_2026.csv
         urls.append(
             f"{BASE}/{stamp}-{label}_{year}.csv"
         )
