@@ -71,21 +71,21 @@ def fetch(url: str) -> bytes:
         },
     )
 
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with urllib.request.urlopen(req, timeout=15) as response:
 
-        if r.status != 200:
+        if response.status != 200:
             raise RuntimeError(
-                f"HTTP {r.status}"
+                f"HTTP {response.status}"
             )
 
-        body = r.read(2_000_001)
+        body = response.read(2_000_001)
 
-        if not body or len(body) > 2_000_000:
-            raise RuntimeError(
-                "invalid response size"
-            )
+    if not body or len(body) > 2_000_000:
+        raise RuntimeError(
+            "invalid response size"
+        )
 
-        return body
+    return body
 
 
 # ============================================================
@@ -95,14 +95,14 @@ def fetch(url: str) -> bytes:
 def decode_csv(body: bytes) -> str:
     """CSVの文字コードを判定する"""
 
-    for enc in (
+    for encoding in (
         "utf-8-sig",
         "cp932",
         "shift_jis",
     ):
 
         try:
-            return body.decode(enc)
+            return body.decode(encoding)
 
         except UnicodeDecodeError:
             continue
@@ -133,8 +133,8 @@ def parse_yokohama(
         )
 
     header = [
-        re.sub(r"\s+", "", x)
-        for x in rows[0]
+        re.sub(r"\s+", "", value)
+        for value in rows[0]
     ]
 
     try:
@@ -142,11 +142,11 @@ def parse_yokohama(
         week_i = header.index("週")
         yokohama_i = header.index("横浜市")
 
-    except ValueError as e:
+    except ValueError as exc:
 
         raise RuntimeError(
             "required columns not found"
-        ) from e
+        ) from exc
 
     values: list[tuple[int, float]] = []
 
@@ -158,18 +158,18 @@ def parse_yokohama(
         ):
             continue
 
-        w = row[week_i].strip()
-        v = row[yokohama_i].strip()
+        week = row[week_i].strip()
+        value = row[yokohama_i].strip()
 
         if (
-            re.fullmatch(r"\d{1,2}", w)
-            and re.fullmatch(r"\d+(?:\.\d+)?", v)
+            re.fullmatch(r"\d{1,2}", week)
+            and re.fullmatch(r"\d+(?:\.\d+)?", value)
         ):
 
             values.append(
                 (
-                    int(w),
-                    float(v),
+                    int(week),
+                    float(value),
                 )
             )
 
@@ -179,7 +179,7 @@ def parse_yokohama(
         )
 
     values.sort(
-        key=lambda x: x[0]
+        key=lambda item: item[0]
     )
 
     return values
@@ -213,40 +213,27 @@ def candidate_urls(
     stamp = day.strftime("%Y%m%d")
     year = day.strftime("%Y")
 
-    labels = DISEASES[disease]["labels"]
-
     urls: list[str] = []
 
-    # コロナは新形式を優先
-    if disease == "covid19":
+    for label in DISEASES[disease]["labels"]:
 
-        urls.append(
-            f"{BASE}/{stamp}-Cov_{year}.csv"
+        urls.extend(
+            [
+                # 日付-病名_年.csv
+                f"{BASE}/{stamp}-{label}_{year}.csv",
+
+                # 日付_病名.csv
+                f"{BASE}/{stamp}_{label}.csv",
+
+                # 日付_病名_年.csv
+                f"{BASE}/{stamp}_{label}_{year}.csv",
+
+                # 日付_病名-年.csv
+                f"{BASE}/{stamp}_{label}-{year}.csv",
+            ]
         )
 
-    for label in labels:
-
-        # 日付-病名_年.csv
-        urls.append(
-            f"{BASE}/{stamp}-{label}_{year}.csv"
-        )
-
-        # 日付_病名.csv
-        urls.append(
-            f"{BASE}/{stamp}_{label}.csv"
-        )
-
-        # 日付_病名_年.csv
-        urls.append(
-            f"{BASE}/{stamp}_{label}_{year}.csv"
-        )
-
-        # 日付_病名-年.csv
-        urls.append(
-            f"{BASE}/{stamp}_{label}-{year}.csv"
-        )
-
-    # 重複を削除
+    # 重複URLを削除
     return list(
         dict.fromkeys(urls)
     )
@@ -270,12 +257,10 @@ def find_latest(
             days=ago
         )
 
-        urls = candidate_urls(
+        for url in candidate_urls(
             day,
             disease,
-        )
-
-        for url in urls:
+        ):
 
             try:
 
@@ -289,13 +274,14 @@ def find_latest(
 
                 if len(values) > 1:
 
-                    prev_week, previous = values[-2]
+                    previous_week, previous = values[-2]
 
                 else:
 
-                    prev_week = None
+                    previous_week = None
                     previous = None
 
+                # 取得成功したURLをログに表示
                 print(
                     f"FOUND {disease}: "
                     f"{url} "
@@ -307,7 +293,7 @@ def find_latest(
                     "label": DISEASES[disease]["display"],
                     "week": week,
                     "value": current,
-                    "previousWeek": prev_week,
+                    "previousWeek": previous_week,
                     "previousValue": previous,
                     "change": (
                         round(
@@ -323,30 +309,24 @@ def find_latest(
                     ),
                 }
 
-            except urllib.error.HTTPError as e:
+            except urllib.error.HTTPError as exc:
 
                 errors.append(
-                    f"{url}: HTTP {e.code}"
+                    f"{url}: HTTP {exc.code}"
                 )
 
-            except Exception as e:
+            except Exception as exc:
 
                 errors.append(
                     f"{url}: "
-                    f"{type(e).__name__}: {e}"
+                    f"{type(exc).__name__}: {exc}"
                 )
-
-    # 全候補失敗時
-    print(
-        f"ERROR DETAILS ({disease}):",
-        file=sys.stderr,
-    )
 
     # 404以外のエラーを優先して表示
     important_errors = [
-        error
-        for error in errors
-        if not error.endswith("HTTP 404")
+        item
+        for item in errors
+        if not item.endswith("HTTP 404")
     ]
 
     for error in important_errors[:20]:
@@ -388,21 +368,21 @@ def atomic_write(
             fd,
             "w",
             encoding="utf-8",
-        ) as f:
+        ) as stream:
 
             json.dump(
                 data,
-                f,
+                stream,
                 ensure_ascii=False,
                 indent=2,
             )
 
-            f.write("\n")
+            stream.write("\n")
 
-            f.flush()
+            stream.flush()
 
             os.fsync(
-                f.fileno()
+                stream.fileno()
             )
 
         os.replace(
@@ -424,23 +404,6 @@ def main() -> int:
 
     now = datetime.now(JST)
 
-    # 更新失敗時に既存JSONを保護
-    old = {}
-
-    if OUT.exists():
-
-        try:
-
-            old = json.loads(
-                OUT.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-        except Exception:
-
-            old = {}
-
     try:
 
         # インフルエンザ取得
@@ -457,31 +420,22 @@ def main() -> int:
 
         # JSON生成
         result = {
-
             "schemaVersion": 2,
-
             "area": "横浜市",
-
             "unit": "定点当たり報告数",
-
             "updatedAt": now.isoformat(
                 timespec="seconds"
             ),
 
             # 新形式
             "influenza": flu,
-
             "covid19": covid,
 
             # 既存HTML / JSとの互換性維持
             "week": flu["week"],
-
             "value": flu["value"],
-
             "previousValue": flu["previousValue"],
-
             "change": flu["change"],
-
             "sourceUrl": flu["sourceUrl"],
         }
 
@@ -491,8 +445,7 @@ def main() -> int:
             result,
         )
 
-        # 更新結果表示
-        print(
+        # 更新結果print(
             json.dumps(
                 result,
                 ensure_ascii=False,
@@ -500,20 +453,21 @@ def main() -> int:
             )
         )
 
-                "SUCCESS: infection status updated",
+        print(
+            "SUCCESS: infection status updated",
             flush=True,
         )
 
         return 0
 
-    except Exception as e:
+    except Exception as exc:
 
         print(
-            f"ERROR: {e}",
+            f"ERROR: {exc}",
             file=sys.stderr,
         )
 
-        if old:
+        if OUT.exists():
 
             print(
                 "Existing data/ preserved.",
