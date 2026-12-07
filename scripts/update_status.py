@@ -8,10 +8,15 @@ import os
 import re
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+
+# ============================================================
+# 基本設定
+# ============================================================
 
 # 神奈川県 感染症発生動向調査 CSV
 BASE = "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv"
@@ -19,10 +24,17 @@ BASE = "https://www.pref.kanagawa.jp/sys/eiken/003_center/0001_weekly/csv"
 # 出力先
 OUT = Path("data/status.json")
 
-# 過去45日分の日付をさかのぼって最新CSVを探す
+# 過去45日分を検索
 SEARCH_DAYS = 45
 
-# 新旧ファイル名に対応
+# 日本時間
+JST = timezone(timedelta(hours=9))
+
+
+# ============================================================
+# 疾患設定
+# ============================================================
+
 DISEASES = {
     "influenza": {
         "labels": [
@@ -30,62 +42,95 @@ DISEASES = {
         ],
         "display": "インフルエンザ",
     },
+
     "covid19": {
         "labels": [
+            "Cov",
             "covid19",
             "COVID-19",
             "covid-19",
             "covid_19",
-            "Cov",
         ],
         "display": "新型コロナ",
     },
 }
 
-JST = timezone(timedelta(hours=9))
 
+# ============================================================
+# CSV取得
+# ============================================================
 
 def fetch(url: str) -> bytes:
-    """CSVを取得する"""
+    """指定URLからCSVを取得する"""
 
     req = urllib.request.Request(
         url,
         headers={
             "User-Agent": "tsurugamine-signage/2.1",
+            "Accept": "text/csv,*/*",
         },
     )
 
     with urllib.request.urlopen(req, timeout=15) as r:
+
         if r.status != 200:
-            raise RuntimeError(f"HTTP {r.status}")
+            raise RuntimeError(
+                f"HTTP {r.status}"
+            )
 
         body = r.read(2_000_001)
 
         if not body or len(body) > 2_000_000:
-            raise RuntimeError("invalid response size")
+            raise RuntimeError(
+                "invalid response size"
+            )
 
         return body
 
 
-def decode_csv(body: bytes) -> str:
-    """CSVの文字コードを判定してデコードする"""
+# ============================================================
+# CSV文字コード判定
+# ============================================================
 
-    for enc in ("utf-8-sig", "cp932", "shift_jis"):
+def decode_csv(body: bytes) -> str:
+    """CSVの文字コードを判定する"""
+
+    for enc in (
+        "utf-8-sig",
+        "cp932",
+        "shift_jis",
+    ):
+
         try:
             return body.decode(enc)
+
         except UnicodeDecodeError:
-            pass
+            continue
 
-    raise RuntimeError("unsupported CSV encoding")
+    raise RuntimeError(
+        "unsupported CSV encoding"
+    )
 
 
-def parse_yokohama(text: str) -> list[tuple[int, float]]:
+# ============================================================
+# 横浜市データ抽出
+# ============================================================
+
+def parse_yokohama(
+    text: str,
+) -> list[tuple[int, float]]:
     """CSVから横浜市の週別定点当たり報告数を取得する"""
 
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = list(
+        csv.reader(
+            io.StringIO(text)
+        )
+    )
 
     if not rows:
-        raise RuntimeError("empty CSV")
+        raise RuntimeError(
+            "empty CSV"
+        )
 
     header = [
         re.sub(r"\s+", "", x)
@@ -93,9 +138,12 @@ def parse_yokohama(text: str) -> list[tuple[int, float]]:
     ]
 
     try:
+
         week_i = header.index("週")
         yokohama_i = header.index("横浜市")
+
     except ValueError as e:
+
         raise RuntimeError(
             "required columns not found"
         ) from e
@@ -103,7 +151,11 @@ def parse_yokohama(text: str) -> list[tuple[int, float]]:
     values: list[tuple[int, float]] = []
 
     for row in rows[1:]:
-        if len(row) <= max(week_i, yokohama_i):
+
+        if len(row) <= max(
+            week_i,
+            yokohama_i,
+        ):
             continue
 
         w = row[week_i].strip()
@@ -113,6 +165,7 @@ def parse_yokohama(text: str) -> list[tuple[int, float]]:
             re.fullmatch(r"\d{1,2}", w)
             and re.fullmatch(r"\d+(?:\.\d+)?", v)
         ):
+
             values.append(
                 (
                     int(w),
@@ -132,25 +185,29 @@ def parse_yokohama(text: str) -> list[tuple[int, float]]:
     return values
 
 
+# ============================================================
+# CSV URL候補生成
+# ============================================================
+
 def candidate_urls(
     day: datetime,
     disease: str,
 ) -> list[str]:
     """
-    神奈川県CSVの新旧URL候補を作る。
+    神奈川県CSVの新旧命名規則に対応する。
 
-    現行例:
-    20261105_influenza.csv
+    対応例:
+
+    20261203-Cov_2026.csv
+    20261126_covid19_2026.csv
+    20261119-covid19_2026.csv
     20261105_COVID-19.csv
 
-    旧形式にも対応:
-    YYYYMMDD_influenza_YYYY.csv
-    YYYYMMDD-influenza_YYYY.csv
+    インフルエンザ:
 
-    COVID-19については
-    covid19 / COVID-19 / covid-19 / covid_19
-    / Cov
-    の表記違いにも対応する。
+    20261203-influenza_2026.csv
+
+    既存の命名規則も維持する。
     """
 
     stamp = day.strftime("%Y%m%d")
@@ -160,46 +217,44 @@ def candidate_urls(
 
     urls: list[str] = []
 
+    # コロナは新形式を優先
+    if disease == "covid19":
+
+        urls.append(
+            f"{BASE}/{stamp}-Cov_{year}.csv"
+        )
+
     for label in labels:
 
-        # 1. 現在の形式
-        # 例:
-        # 20261105_influenza.csv
-        # 20261105_COVID-19.csv
-        urls.append(
-            f"{BASE}/{stamp}_{label}.csv"
-        )
-
-        # 2. 旧形式：アンダーバー + 年
-        # 例:
-        # 20261105_influenza_2026.csv
-        urls.append(
-            f"{BASE}/{stamp}_{label}_{year}.csv"
-        )
-
-        # 3. 旧形式：日付と病名の間がハイフン + 年
-        # 例:
-        # 20261105-influenza_2026.csv
-        #
-        # covid19 の場合:
-        # 20261119-covid19_2026.csv
-        #
-        # Cov の場合:
-        # 20261203-Cov_2026.csv
+        # 日付-病名_年.csv
         urls.append(
             f"{BASE}/{stamp}-{label}_{year}.csv"
         )
 
-        # 4. 念のため年付き＋末尾側ハイフン形式も候補にする
-        # 例:
-        # 20261105_influenza-2026.csv
+        # 日付_病名.csv
+        urls.append(
+            f"{BASE}/{stamp}_{label}.csv"
+        )
+
+        # 日付_病名_年.csv
+        urls.append(
+            f"{BASE}/{stamp}_{label}_{year}.csv"
+        )
+
+        # 日付_病名-年.csv
         urls.append(
             f"{BASE}/{stamp}_{label}-{year}.csv"
         )
 
-    # 重複URLを順番を維持したまま除去
-    return list(dict.fromkeys(urls))
+    # 重複を削除
+    return list(
+        dict.fromkeys(urls)
+    )
 
+
+# ============================================================
+# 最新CSV検索
+# ============================================================
 
 def find_latest(
     disease: str,
@@ -211,14 +266,19 @@ def find_latest(
 
     for ago in range(SEARCH_DAYS + 1):
 
-        day = now - timedelta(days=ago)
+        day = now - timedelta(
+            days=ago
+        )
 
-        for url in candidate_urls(
+        urls = candidate_urls(
             day,
             disease,
-        ):
+        )
+
+        for url in urls:
 
             try:
+
                 body = fetch(url)
 
                 text = decode_csv(body)
@@ -228,16 +288,19 @@ def find_latest(
                 week, current = values[-1]
 
                 if len(values) > 1:
-                    prev_week, previous = values[-2]
-                else:
-                    prev_week, previous = None, None
 
-                # Actionsのログで、
-                # 実際にどのURLを採用したか分かるようにする
+                    prev_week, previous = values[-2]
+
+                else:
+
+                    prev_week = None
+                    previous = None
+
                 print(
                     f"FOUND {disease}: "
                     f"{url} "
-                    f"(week={week}, value={current})"
+                    f"(week={week}, value={current})",
+                    flush=True,
                 )
 
                 return {
@@ -247,24 +310,61 @@ def find_latest(
                     "previousWeek": prev_week,
                     "previousValue": previous,
                     "change": (
-                        round(current - previous, 2)
+                        round(
+                            current - previous,
+                            2,
+                        )
                         if previous is not None
                         else None
                     ),
                     "sourceUrl": url,
-                    "publishedDate": day.strftime("%Y-%m-%d"),
+                    "publishedDate": day.strftime(
+                        "%Y-%m-%d"
+                    ),
                 }
 
-            except Exception as e:
+            except urllib.error.HTTPError as e:
+
                 errors.append(
-                    f"{url}: {type(e).__name__}"
+                    f"{url}: HTTP {e.code}"
                 )
+
+            except Exception as e:
+
+                errors.append(
+                    f"{url}: "
+                    f"{type(e).__name__}: {e}"
+                )
+
+    # 全候補失敗時
+    print(
+        f"ERROR DETAILS ({disease}):",
+        file=sys.stderr,
+    )
+
+    # 404以外のエラーを優先して表示
+    important_errors = [
+        error
+        for error in errors
+        if not error.endswith("HTTP 404")
+    ]
+
+    for error in important_errors[:20]:
+
+        print(
+            error,
+            file=sys.stderr,
+        )
 
     raise RuntimeError(
         f"no valid {disease} CSV found; "
         f"checked {len(errors)} candidates"
     )
 
+
+# ============================================================
+# JSON安全書き込み
+# ============================================================
 
 def atomic_write(
     path: Path,
@@ -298,8 +398,12 @@ def atomic_write(
             )
 
             f.write("\n")
+
             f.flush()
-            os.fsync(f.fileno())
+
+            os.fsync(
+                f.fileno()
+            )
 
         os.replace(
             tmp,
@@ -312,66 +416,92 @@ def atomic_write(
             os.unlink(tmp)
 
 
+# ============================================================
+# メイン処理
+# ============================================================
+
 def main() -> int:
 
     now = datetime.now(JST)
 
-    # 更新失敗時に現在のstatus.jsonを残す
+    # 更新失敗時に既存JSONを保護
     old = {}
 
     if OUT.exists():
+
         try:
+
             old = json.loads(
                 OUT.read_text(
                     encoding="utf-8"
                 )
             )
+
         except Exception:
+
             old = {}
 
     try:
 
+        # インフルエンザ取得
         flu = find_latest(
             "influenza",
             now,
         )
 
+        # 新型コロナ取得
         covid = find_latest(
             "covid19",
             now,
         )
 
+        # JSON生成
         result = {
+
             "schemaVersion": 2,
+
             "area": "横浜市",
+
             "unit": "定点当たり報告数",
+
             "updatedAt": now.isoformat(
                 timespec="seconds"
             ),
 
             # 新形式
             "influenza": flu,
+
             "covid19": covid,
 
-            # 既存HTML / JSとの互換性を維持
+            # 既存HTML / JSとの互換性維持
             "week": flu["week"],
+
             "value": flu["value"],
+
             "previousValue": flu["previousValue"],
+
             "change": flu["change"],
+
             "sourceUrl": flu["sourceUrl"],
         }
 
+        # JSON保存
         atomic_write(
             OUT,
             result,
         )
 
+        # 更新結果表示
         print(
             json.dumps(
                 result,
                 ensure_ascii=False,
                 indent=2,
             )
+        )
+
+                "SUCCESS: infection status updated",
+            flush=True,
         )
 
         return 0
@@ -384,6 +514,7 @@ def main() -> int:
         )
 
         if old:
+
             print(
                 "Existing data/ preserved.",
                 file=sys.stderr,
