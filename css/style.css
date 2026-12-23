@@ -7,9 +7,9 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#f5f9fc;col
 .main-layout{min-height:0;display:grid;grid-template-columns:18vw 60vw 18vw;gap:1vw;padding:1vh .5vw}
 .prevention-column{min-height:0;display:grid;grid-template-rows:1fr 1fr;place-items:center;gap:.7vh}
 .prevention-column img{display:block;width:min(17vw,36vh);height:min(24vw,48vh);object-fit:contain}
-.information-panel{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.8vh;padding:1vh .8vw;border:4px solid #7892a4;border-radius:1.6vw;background:#f8fbfd}
-.disease-grid{min-width:0;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:1.2vw}
-.disease-card{min-width:0;height:76vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5vh .8vw;text-align:center;border:5px solid #7d96a7;border-radius:1.4vw;background:#fff}
+.information-panel{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;gap:.8vh;padding:1vh .8vw;border:4px solid #7892a4;border-radius:1.6vw;background:#f8fbfd}
+.disease-grid{flex:1 1 0;min-width:0;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:1.2vw}
+.disease-card{min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5vh .8vw;text-align:center;border:5px solid #7d96a7;border-radius:1.4vw;background:#fff}
 .disease-card h2{margin:0 0 2vh;font-size:3vw;line-height:1.1;font-weight:700}
 .level-badge{display:inline-block;min-width:85%;padding:1vh .9vw;border-radius:999px;background:#dce7ed;font-size:2.2vw;line-height:1.15;font-weight:700}
 .current-value{display:flex;align-items:baseline;justify-content:center;margin-top:3vh;white-space:nowrap}
@@ -31,6 +31,6 @@ html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#f5f9fc;col
 .disease-card.level-epidemic .level-badge{background:#ffe064;color:#173b54}
 .disease-card.level-normal{border-color:#3ca36b;background:#effaf3}
 .disease-card.level-normal .level-badge{background:#3ca36b;color:#fff}
-.data-status{text-align:center;font-size:1.3vw;font-weight:700}
-.source{text-align:center;font-size:1vw;color:#486b80}
+.data-status{flex:0 0 auto;text-align:center;font-size:1.3vw;font-weight:700}
+.source{flex:0 0 auto;text-align:center;font-size:1vw;color:#486b80}
 footer{display:flex;align-items:center;justify-content:center;padding:0 1vw;text-align:center;background:#e9f3f9;border-top:2px solid #d3e2eb;font-size:1.8vw;font-weight:700}
